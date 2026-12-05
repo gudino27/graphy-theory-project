@@ -1,0 +1,23 @@
+backend,version,logical,injected_errors,logical_error,majority_only_error
+"ibm_marrakesh (live calibration, idle decay, simulated)",d3_direct,0,0,0.0025,0.0005
+"ibm_marrakesh (live calibration, idle decay, simulated)",d3_direct,0,1,0.015,0.04325
+"ibm_marrakesh (live calibration, idle decay, simulated)",d3_direct,1,0,0.00375,0.00075
+"ibm_marrakesh (live calibration, idle decay, simulated)",d3_direct,1,1,0.0175,0.04975
+"ibm_marrakesh (live calibration, idle decay, simulated)",d5_direct,0,0,0.00225,0.00025
+"ibm_marrakesh (live calibration, idle decay, simulated)",d5_direct,0,1,0.01275,0.0035
+"ibm_marrakesh (live calibration, idle decay, simulated)",d5_direct,0,2,0.01575,0.0585
+"ibm_marrakesh (live calibration, idle decay, simulated)",d5_direct,1,0,0.00275,0.0
+"ibm_marrakesh (live calibration, idle decay, simulated)",d5_direct,1,1,0.01575,0.00375
+"ibm_marrakesh (live calibration, idle decay, simulated)",d5_direct,1,2,0.018,0.059
+"ibm_marrakesh (live calibration, idle decay, simulated)",d3_center,0,0,0.00475,nan
+"ibm_marrakesh (live calibration, idle decay, simulated)",d3_center,1,0,0.00575,nan
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,0,0,0.01225,0.01225
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,1,0,0.01,0.01
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,0,0,0.00475,0.00475
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,1,0,0.00225,0.00225
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,0,0,0.02275,0.02275
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,1,0,0.02375,0.02375
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,0,0,0.022,0.022
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,1,0,0.02425,0.02425
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,0,0,0.029,0.029
+"ibm_marrakesh (live calibration, idle decay, simulated)",bare,1,0,0.0285,0.0285

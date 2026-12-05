@@ -1,0 +1,15 @@
+backend,injected_error_qubit,logical,single_qubit_error,corrected_error
+ibm_marrakesh,bare,0,0.00375,
+ibm_marrakesh,bare,1,0.0065,
+ibm_marrakesh,bare,0,0.0225,
+ibm_marrakesh,bare,1,0.02725,
+ibm_marrakesh,bare,0,0.00175,
+ibm_marrakesh,bare,1,0.00625,
+ibm_marrakesh,,0,0.03025,0.015
+ibm_marrakesh,,1,0.048,0.01375
+ibm_marrakesh,0,0,0.96725,0.032
+ibm_marrakesh,0,1,0.96925,0.0275
+ibm_marrakesh,1,0,0.029,0.053
+ibm_marrakesh,1,1,0.05525,0.06475
+ibm_marrakesh,2,0,0.02825,0.028
+ibm_marrakesh,2,1,0.04525,0.02475

@@ -1,0 +1,1164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm Repair Simulator</title>
+<style>
+:root {
+  --bank: #eb6834; --rebuilt: #1baf7a; --recover: #eda100; --lost: #e34948; --tree: #4fa3ff;
+  --ui: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+body[data-scene="space"] { --bg: #0b1020; --panel: #121a2e; --btn: #1b2540; --line: #263352; --fg: #e8ecf5; --muted: #8a93a8; --bot: #4fa3ff; }
+body[data-scene="medical"] { --bg: #0d0406; --panel: #1b0a0e; --btn: #2c1319; --line: #4a222b; --fg: #f5e9ea; --muted: #b9999e; --bot: #6fe0ff; }
+body[data-scene="tool"] { --bg: #060809; --panel: #10161a; --btn: #1b2429; --line: #2c373d; --fg: #e9eef0; --muted: #9aa5ab; --bot: #6fe0ff; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--ui); }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 14px 16px; min-height: 100%; }
+@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); } body[data-settled="close"] .stage > .info { display: none; } }
+.stage { display: grid; gap: 8px; min-width: 0; align-content: start; }
+h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.sub { margin: 0; color: var(--muted); font-size: 13px; min-height: 1.45em; }
+.canvaswrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.closeonly { position: absolute; inset: 0; pointer-events: none; opacity: calc(1 - var(--graph, 0)); }
+.narration { position: absolute; left: 14px; top: 12px; margin: 0; max-width: min(44ch, calc(100% - 28px)); padding: 7px 12px; border-radius: 8px;
+  background: rgba(0, 0, 0, .58); color: #fff; font: 600 17px/1.35 var(--ui); opacity: 0; text-wrap: balance; }
+.tag { position: absolute; left: 10px; bottom: 9px; margin: 0; max-width: calc(100% - 230px); padding: 2px 7px; border-radius: 5px;
+  background: rgba(0, 0, 0, .5); color: rgba(255, 255, 255, .8); font: 11px/1.4 var(--ui); pointer-events: none; }
+.zoom { position: absolute; right: 10px; bottom: 9px; }
+.info { opacity: var(--graph, 0); }
+body[data-settled="close"] .info { visibility: hidden; }
+body[data-settled="close"] .row.info { display: none; }
+body.nocaptions .narration, body.nocaptions .caption { visibility: hidden; }
+.caption { margin: 0; font-size: 16px; min-height: 2.9em; max-width: 95ch; }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.legend i.ln { width: 18px; height: 0; border-radius: 0; border-top: 2px solid; vertical-align: 3px; }
+.rail { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; display: grid; gap: 6px; }
+.box h2 { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.box h2 small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button { font: 600 13px var(--ui); color: var(--fg); background: var(--btn); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; min-height: 30px; cursor: pointer; }
+button:hover { border-color: var(--bot); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--bot); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--bot); color: #06101f; border-color: var(--bot); }
+button.primary { background: var(--rebuilt); color: #04130c; border-color: var(--rebuilt); }
+label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+input[type=range] { flex: 1; min-width: 0; }
+output { font: 12px var(--mono); min-width: 3.2em; text-align: right; }
+.stats { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0; font: 14px var(--mono); font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--muted); font: 13px var(--ui); }
+.stats dd { margin: 0; text-align: right; }
+.stats .wide { grid-column: 1 / -1; text-align: left; color: var(--muted); font: 12px var(--ui); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13.5px; }
+.steps li { display: flex; gap: 8px; align-items: baseline; color: var(--muted); }
+.steps li b { font-family: var(--mono); width: 1.2em; text-align: center; }
+.steps li.done { color: var(--fg); } .steps li.done b { color: var(--rebuilt); }
+.steps li.now { color: var(--fg); font-weight: 600; } .steps li.now b { color: var(--recover); }
+.log { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12.5px; color: var(--muted); min-height: 6.2em; align-content: start; }
+.log li:first-child { color: var(--fg); }
+.ok { color: var(--rebuilt); } .bad { color: var(--lost); } .warn { color: var(--recover); }
+.visually-hidden:where(:not(:focus-within, :active)) { position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+  width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important; white-space: nowrap !important; }
+</style>
+</head>
+<body data-scene="space" data-view="close" data-settled="close">
+<div class="app">
+  <main class="stage">
+    <header>
+      <h1 id="title">Swarm Repair Simulator</h1>
+      <p class="sub" id="sub"></p>
+    </header>
+    <div class="canvaswrap">
+      <canvas id="cv" role="img" aria-label="Animated view of the nanobot swarm" aria-describedby="sub"></canvas>
+      <div class="closeonly"><p class="narration" id="narration" aria-hidden="true"></p></div>
+      <p class="tag" id="tag"></p>
+      <button type="button" class="zoom" id="zoom" aria-keyshortcuts="Z"></button>
+    </div>
+    <p class="caption info" id="caption"></p>
+    <ul class="legend info" role="list">
+      <li><i style="background:var(--bot)"></i>Bot (brighter = more power)</li>
+      <li><i style="background:var(--bank);border-radius:2px;transform:rotate(45deg)"></i>Memory bank</li>
+      <li><i style="background:transparent;border:1.5px solid var(--muted)"></i>Destroyed</li>
+      <li><i style="background:var(--recover)"></i>Bit rebuilt by peeling (held elsewhere)</li>
+      <li><i style="background:var(--rebuilt)"></i>Bot rebuilt</li>
+      <li><span style="color:var(--lost);font-weight:700;margin-right:6px">×</span>Bit lost for good</li>
+      <li><i class="ln" style="border-color:var(--tree)"></i>Kruskal broadcast tree</li>
+      <li><i class="ln" style="border-color:var(--tree)"></i><i class="ln" style="border-color:var(--bank)"></i><i class="ln" style="border-color:var(--rebuilt)"></i>Menger paths (share no bot)</li>
+      <li><i class="ln" style="border-color:var(--recover)"></i>Peeling: a check rebuilds its one missing bit</li>
+      <li><i style="background:rgba(237,161,0,.3);border-radius:2px;border:1px solid var(--recover)"></i>Host spot harvested (1/2 = half its safe limit)</li>
+    </ul>
+    <p class="visually-hidden" id="announce" aria-live="polite"></p>
+  </main>
+
+  <aside class="rail">
+    <div class="box">
+      <h2>Setting</h2>
+      <div class="row" id="scenes">
+        <button type="button" data-scene="space" aria-pressed="true">Space</button>
+        <button type="button" data-scene="medical" aria-pressed="false">Medical</button>
+        <button type="button" data-scene="tool" aria-pressed="false">Tool</button>
+      </div>
+      <div class="row">
+        <button type="button" id="play" class="primary">Play the story</button>
+        <button type="button" id="pause">Pause</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>You control</h2>
+      <div class="row">
+        <button type="button" id="cmd">Send command</button>
+        <button type="button" id="power">Power failure</button>
+        <button type="button" id="strike" aria-label="Strike a random region">Strike</button>
+      </div>
+      <div class="row" role="group" aria-label="What a click on the scene does">
+        <span class="sub">A click:</span>
+        <button type="button" id="modeBlast" aria-pressed="true">destroys a region</button>
+        <button type="button" id="modeTarget" aria-pressed="false">picks target</button>
+      </div>
+      <label for="radius">Blast size <input type="range" id="radius" min="0.06" max="0.35" step="0.01" value="0.2"><output id="radiusOut" for="radius"></output></label>
+      <div class="row">
+        <label for="auto"><input type="checkbox" id="auto" checked> Automatic response</label>
+        <label for="captions"><input type="checkbox" id="captions" checked> Captions</label>
+      </div>
+      <div class="row" id="manualRow" hidden>
+        <button type="button" id="peel">Recover data</button>
+        <button type="button" id="repair">Self-repair</button>
+        <button type="button" id="tree">Rebuild tree</button>
+      </div>
+      <div class="row info">
+        <label for="showLinks"><input type="checkbox" id="showLinks" checked> Light links</label>
+        <label for="showHost"><input type="checkbox" id="showHost" checked> Host material</label>
+      </div>
+    </div>
+    <div class="box info">
+      <h2>The swarm does this by itself</h2>
+      <ol class="steps" id="steps">
+        <li data-ph="detect"><b>·</b><span>Detect the loss</span></li>
+        <li data-ph="peel"><b>·</b><span>Recover data (peeling)</span></li>
+        <li data-ph="repair"><b>·</b><span>Self-repair, ring by ring</span></li>
+        <li data-ph="tree"><b>·</b><span>Rebuild broadcast tree (Kruskal)</span></li>
+        <li data-ph="heal"><b>·</b><span></span></li>
+      </ol>
+    </div>
+    <div class="box info">
+      <h2>Live readout <small>· measured in this run</small></h2>
+      <dl class="stats">
+        <dt>Bots working</dt><dd id="sBots"></dd>
+        <dt>Knowledge kept</dt><dd id="sKnow"></dd>
+        <dt>Average power</dt><dd id="sPower"></dd>
+        <dd class="wide" id="sPowerFrom"></dd>
+        <dt>Disjoint paths to target</dt><dd id="sPaths">–</dd>
+        <dt>Last recovery</dt><dd id="sVerify">–</dd>
+        <dt>Host material taken</dt><dd id="sTaken">0</dd>
+        <dt>Host spots at safe limit</dt><dd id="sLimit">0</dd>
+        <dt>Bots left unbuilt (limit)</dt><dd id="sRefused">0</dd>
+      </dl>
+    </div>
+    <div class="box info">
+      <h2>Event log</h2>
+      <ul class="log" id="log" role="list"></ul>
+    </div>
+  </aside>
+</div>
+
+<script src="swarm_core.js"></script>
+<script>
+(function () {
+  "use strict";
+  const S = window.SwarmCore, W = S.W, H = S.H, TAU = 2 * Math.PI, PAD = 0.02, M = 0.06, WALL = 0.205;
+  const HEAL_MS = 12000, ZOOM_MS = 1000, REVEAL_MS = 2400, DETECT_MS = 1800, PEEL_HOLD = 1100, REPAIR_HOLD = 1500, STEPS_PER_S = 6;
+  const AMBER = [237, 161, 0], GREEN = [27, 175, 122], RED = [227, 73, 72], ORANGE = [235, 104, 52], BLUE = [79, 163, 255], GOLD = [255, 210, 122], WHITE = [255, 255, 255];
+  const PATH_COLS = [BLUE, ORANGE, GREEN], OP = [0.05, H - 0.03];
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const mix = (a, b, t) => a.map((c, i) => Math.round(lerp(c, b[i], t)));
+  const rgba = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const mid = S.vesselMid, slopeAt = (x) => 0.12 * (TAU / W) * Math.cos((TAU * x) / W);
+  const canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const cv = $("cv"), ctx = cv.getContext("2d");
+
+  const TEAR = [1.27, 1.33], GEAR = [0.8, 0.45], CRACK_ANG = 0.6;
+  const inTear = (x) => x > 1.255 && x < 1.345;
+  const GAP = [35, 36, 37].map((i) => i * 0.036);
+  const CRACK = [0, 0.006, -0.005, 0.007, -0.004, 0.005, -0.006, 0.003, 0].map((j, i) => {
+    const r = 0.193 - 0.0085 * i;
+    return [GEAR[0] + r * Math.cos(CRACK_ANG) - j * Math.sin(CRACK_ANG), GEAR[1] + r * Math.sin(CRACK_ANG) + j * Math.cos(CRACK_ANG)];
+  });
+  const SEAL = {
+    medical: Array.from({ length: 41 }, (_, i) => { const x = TEAR[0] - 0.01 + (0.08 * i) / 40; return [x, mid(x) + WALL]; }),
+    tool: Array.from({ length: 41 }, (_, i) => { const s = i / 5, j = Math.min(7, Math.floor(s)), w = s - j; return [lerp(CRACK[j][0], CRACK[j + 1][0], w), lerp(CRACK[j][1], CRACK[j + 1][1], w)]; }),
+  };
+  const INFO = {
+    space: {
+      title: "Open space: repairing a damaged satellite panel", power: "solar power", blast: "Micrometeoroid strike",
+      host: "captured debris", unit: "debris field", parts: "captured debris", bg: [11, 16, 32], fg: "#e8ecf5", muted: "#8a93a8",
+      bot: BLUE, link: [90, 110, 160], linkA: 0.45, zoom: 1.8, dim: 0, vignette: 0.45, strike: [0.55, 0.5], task: [1.42, 0.62], sitePt: [1.42, 0.62],
+    },
+    medical: {
+      title: "Medical: sealing a tear in a blood-vessel wall", power: "blood flow, body heat and glucose", blast: "Immune attack",
+      host: "blood-plasma nutrients (never the vessel wall)", unit: "plasma", parts: "plasma nutrients", bg: [13, 4, 6], fg: "#f5e9ea", muted: "#b39599",
+      bot: [111, 224, 255], link: [127, 208, 255], linkA: 0.3, zoom: 2.1, dim: 0.48, vignette: 1, strike: [0.55, 0.5],
+      task: [1.3, mid(1.3) + 0.19], sitePt: [1.3, mid(1.3) + WALL],
+      job: { site: "tear", noun: "healing", label: "Healing", step: "Seal the tear", closed: "sealed", done: "The tear is sealed",
+             detail: "the bots knit a patch in from both edges until the wall is closed", doneDetail: "The tear is sealed: the vessel wall is closed again." },
+    },
+    tool: {
+      title: "Small tool: fixing a cracked gear inside the housing", power: "induction coil", blast: "Heat and metal shavings",
+      host: "the housing wall", unit: "housing", parts: "housing metal", bg: [6, 8, 9], fg: "#e9eef0", muted: "#9aa5ab",
+      bot: [111, 224, 255], link: [127, 208, 255], linkA: 0.3, zoom: 1.9, dim: 0.3, vignette: 1, strike: [0.5, 0.45],
+      task: [GEAR[0] + 0.22 * Math.cos(CRACK_ANG), GEAR[1] + 0.22 * Math.sin(CRACK_ANG)], sitePt: CRACK[4],
+      job: { site: "crack", noun: "welding", label: "Welding", step: "Weld the crack", closed: "welded", done: "The crack is welded",
+             detail: "the bots weld it from both ends; the bead glows white-hot, then cools to steel", doneDetail: "The crack is welded: the bead has cooled to steel." },
+    },
+  };
+  const INTRO = "Bots are vertices; light links within range are edges (a random geometric graph). Diamonds are memory banks on a long-range backbone.";
+
+  let m, pw, info, alive, known, recovered, rebuilt, lost, energy, salvage, taken, target, site, tree, hops, maxHop, treeReveal, treeBuilt, treeStale,
+      blasts, fx, queue, logLines, phase, donePhases, cmd, lastPaths, heal, story, amb, px, py, spin, uiRand,
+      mode = "blast", sceneName = "space", verifyText = "–", syncing = false, syncMs = 0;
+  let clock = 0, lastTs = 0, paused = false, narrationAt = 0, narrationEnd = 0, loupeA = 0, hover = null, wheelAcc = 0, lastStat = 0;
+  let scale = 1, dpr = 1, backdrop = null, backdropKey = "", vignette = null, rebuildAt = 0;
+  const cam = { x: W / 2, y: H / 2, z: 2, tx: W / 2, ty: H / 2, tz: 2 }, view = { to: 0, x: 0 }, T = { cx: W / 2, cy: H / 2, k: 1, e: 0 };
+
+  function reset(scene) {
+    sceneName = scene || sceneName; info = INFO[sceneName];
+    m = S.build(sceneName); pw = S.power(m);
+    const fill = (x) => new Array(m.n).fill(x);
+    alive = fill(true); known = fill(true); recovered = fill(false); rebuilt = fill(false); lost = fill(false); energy = fill(0.9);
+    salvage = new Set(); taken = {};
+    tree = S.kruskal(m, alive); hops = S.treeHops(m, tree); maxHop = Math.max(1, ...hops.hops); treeReveal = -1e9; treeBuilt = null; treeStale = false;
+    heal = { k: 0, on: false, done: false, show: false }; story = { finale: false }; syncMs = 0; loupeA = 0;
+    blasts = []; fx = []; queue = []; logLines = []; phase = "idle"; donePhases = new Set(); cmd = null; lastPaths = 0; verifyText = "–";
+    site = nearestBot(info.task, false); target = site;
+    px = new Float32Array(m.n); py = new Float32Array(m.n);
+    uiRand = S.rng(99); spin = Array.from({ length: m.n }, () => [uiRand() * TAU, (uiRand() - 0.5) * 0.5, uiRand() * TAU]);
+    amb = makeAmbient();
+    if (backdropKey.indexOf(sceneName) !== 0) backdrop = null;
+    document.body.dataset.scene = sceneName;
+    document.querySelectorAll("#scenes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.scene === sceneName));
+    $("title").textContent = info.title; $("sPowerFrom").textContent = "Power from " + powerSplit();
+    focusOn(info.sitePt[0], info.sitePt[1], info.zoom, true); setView(view.to);
+    tell(`${m.n} bots each hold one bit; ${count(m.banks.length, "memory bank")} hold long-range checks`, INTRO);
+    log(`Swarm formed: ${count(m.n, "bot")}, ${count(m.banks.length, "memory bank")}`);
+    updateStats(); renderSteps();
+  }
+
+  function nearestBot(pt, working) {
+    let best = -1, bd = 9;
+    m.pos.forEach((p, i) => { const d = Math.hypot(p[0] - pt[0], p[1] - pt[1]); if (d < bd && (!working || alive[i])) { bd = d; best = i; } });
+    return best;
+  }
+
+  // One short line for the close-up and screen readers, plus the fuller explanation shown under the graph view
+  function tell(line, detail) {
+    const el = $("narration");
+    el.textContent = line; $("announce").textContent = line; narrationAt = clock; narrationEnd = clock + 5500;
+    if (detail) $("caption").textContent = detail;
+  }
+  function log(text) {
+    logLines.unshift(text); logLines = logLines.slice(0, 6);
+    $("log").replaceChildren(...logLines.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
+  }
+  function later(ms, run, tag) { queue.push({ t: clock + ms, run, tag }); }
+  // Runs every due event, earliest first; an event may schedule or cancel others while it runs
+  function runDue() {
+    for (;;) {
+      let i = -1;
+      queue.forEach((q, j) => { if (q.t <= clock && (i < 0 || q.t < queue[i].t)) i = j; });
+      if (i < 0) return;
+      queue.splice(i, 1)[0].run();
+    }
+  }
+  const addFx = (f) => { if (!syncing) fx.push(Object.assign(f, { t: clock })); };
+
+  function setPhase(p) { if (phase !== "idle" && phase !== "stable" && p !== phase) donePhases.add(phase); phase = p; renderSteps(); }
+  function renderSteps() {
+    document.querySelectorAll("#steps li").forEach((li) => {
+      const ph = li.dataset.ph, job = ph === "heal", busy = job ? heal.on : phase === ph, done = job ? heal.done : donePhases.has(ph);
+      li.className = busy ? "now" : done ? "done" : "";
+      li.querySelector("b").textContent = busy ? "⟳" : done ? "✓" : "·";
+      if (!job) return;
+      li.hidden = !info.job;
+      if (info.job) li.querySelector("span").textContent = info.job.step + (heal.k > 0 && !heal.done ? ` (${Math.round(100 * heal.k)}%${heal.on ? "" : ", paused"})` : "");
+    });
+  }
+  function settle(keepCaption) {
+    setPhase("stable");
+    if (!keepCaption) $("caption").textContent = "Stable again. Destroy another region, cut the power, or send a command.";
+    if (story.finale) { story.finale = false; later(1600, () => sendCommand(), "story"); }
+  }
+
+  function afterLoss() {
+    const inMain = S.mainGroup(m, alive);
+    for (let v = 0; v < m.n; v++) known[v] = known[v] && ((alive[v] && inMain[v]) || (!alive[v] && recovered[v]));
+    updateStats();
+  }
+  function kill(v) { alive[v] = false; known[v] = false; recovered[v] = false; rebuilt[v] = false; lost[v] = false; addFx({ type: "die", v, dur: 800 }); }
+
+  function blastAt(x, y, sync) {
+    const R = parseFloat($("radius").value);
+    let hit = 0;
+    m.pos.forEach((p, i) => { if (alive[i] && Math.hypot(p[0] - x, p[1] - y) < R) { kill(i); hit++; if (m.rand() < 0.5) salvage.add(i); } });
+    if (!syncing) blasts.push({ x, y, R, t: clock });
+    focusOn(x, y);
+    if (!hit) return;
+    tell(`${info.blast}: a region destroyed, ${count(hit, "bot")} lost` + (heal.on ? `; ${info.job.noun} pauses` : ""), `${info.blast}: ${count(hit, "bot")} destroyed at once, the worst case for local checks.`);
+    log(`${info.blast}: ${count(hit, "bot")} destroyed`);
+    afterLoss(); respond(sync);
+  }
+
+  function powerFailure(sync) {
+    const cand = [...Array(m.n).keys()].filter((v) => alive[v] && !m.isBank[v]).sort((a, b) => energy[a] - energy[b] || pw.rate[a] - pw.rate[b]);
+    const dead = cand.slice(0, Math.min(cand.length, Math.round(0.1 * m.n)));
+    if (!dead.length) return;
+    const outer = sceneName === "medical" ? dead.filter((v) => Math.abs(m.pos[v][1] - mid(m.pos[v][0])) > 0.133).length : 0, atWall = outer > dead.length / 2;
+    dead.forEach((v) => { energy[v] = 0; kill(v); if (m.rand() < 0.5) salvage.add(v); });
+    focusOn(W / 2, H / 2, 1.35);
+    tell((atWall ? `${count(dead.length, "bot")} run out of power; ${outer < dead.length ? outer : "all"} of them sit by the wall, where blood flows slowest` : `${count(dead.length, "bot")} run out of power and shut down`) + (heal.on ? `; ${info.job.noun} pauses` : ""),
+         `Working drains power (${info.power}). The ${count(dead.length, "bot")} with the least power die, scattered across the swarm.` +
+         (atWall ? ` Blood flow is laminar: fastest mid-vessel and zero at the wall, so ${outer} of the ${dead.length} are in the outer third of the vessel.` : ""));
+    log(`Power failure: ${count(dead.length, "bot")} died`);
+    afterLoss(); respond(sync);
+  }
+
+  // Automatic response after damage: detect, recover data, repair, rebuild the tree
+  function respond(sync) {
+    treeStale = true; tickHeal(0);
+    if (!$("auto").checked) return;
+    queue = queue.filter((q) => q.tag !== "auto");
+    donePhases = new Set(); setPhase("detect");
+    if (sync) { syncMs += DETECT_MS; doPeel(true); doRepair(true); doTree(true); return; }
+    later(DETECT_MS, () => doPeel(false), "auto");
+  }
+
+  function doPeel(sync) {
+    setPhase("peel");
+    const res = S.peel(m, alive, known.slice());
+    verifyText = res.verified ? "verified ✓" : "MISMATCH";
+    const total = res.passes.reduce((s, p) => s + p.length, 0);
+    const apply = (pass) => pass.forEach((e) => { known[e.bit] = true; if (!alive[e.bit]) recovered[e.bit] = true; lost[e.bit] = false;
+      addFx({ type: "line", a: e.holder, b: e.bit, dur: 900 }); });
+    const finish = () => { for (let v = 0; v < m.n; v++) if (!known[v]) lost[v] = true;
+      log(total ? `Peeling rebuilt ${count(total, "bit")} in ${res.passes.length} pass${res.passes.length > 1 ? "es" : ""}; every bit ${res.verified ? "verified" : "MISMATCH"}` : "Peeling: nothing to rebuild");
+      updateStats(); };
+    tell(total ? `Lost data rebuilt from parity checks held elsewhere: ${count(total, "bit")}` : "No check is missing exactly one bit: nothing to rebuild",
+         total ? `Recovering data (peeling): any check with exactly ONE missing bit rebuilds it. ${count(total, "bit")} coming back; the lines show which bot's check rebuilt each bit.`
+               : "Recovering data: no check has exactly one missing bit, so nothing more can be rebuilt.");
+    if (sync) { res.passes.forEach(apply); finish(); syncMs += res.passes.length * 750 + PEEL_HOLD; return; }
+    res.passes.forEach((pass, i) => later(i * 750, () => { apply(pass); updateStats(); }, "auto"));
+    later(res.passes.length * 750 + PEEL_HOLD, () => { finish(); if ($("auto").checked) doRepair(false); }, "auto");
+  }
+
+  function repairOnce() {
+    const built = S.repairRound(m, alive, salvage, taken, 0.35);
+    built.forEach((b) => { rebuilt[b.site] = true; energy[b.site] = 0.6; if (!known[b.site]) lost[b.site] = true;
+      addFx({ type: "pop", v: b.site, dur: 700 });
+      if (b.cell) addFx({ type: "harvest", cell: b.cell, v: b.site, dur: 900 }); });
+    afterLoss();
+    return built;
+  }
+
+  function doRepair(sync, round = 0, total = 0, idle = 0, need = 0) {
+    if (round === 0) {
+      need = alive.filter((a) => !a).length;
+      if (!need) { tell("No bots need rebuilding", "Self-repair: every bot is working, so there is nothing to rebuild."); return; }
+      setPhase("repair");
+      tell(`Rebuilding bots from salvaged parts and ${info.parts}`,
+           `Self-repair, ring by ring from the edge (BFS layers): salvaged parts first, then ${info.host}, never more than ${m.cap} bot${m.cap > 1 ? "s" : ""}' worth from one spot.`);
+    }
+    for (;;) {
+      const built = repairOnce(); total += built.length; idle = built.length ? 0 : idle + 1; round++;
+      if (round >= 16 || built.frontier === 0 || idle >= 3) {
+        const dead = alive.filter((a) => !a).length, capped = dead > 0 && built.blocked > 0;
+        log(`Self-repair: ${total} of ${count(need, "bot")} rebuilt` + (dead ? `, ${dead} left` + (capped ? " (host limit)" : "") : ""));
+        tell(`Rebuilt ${total} of ${count(need, "bot")}` + (capped ? `; the ${info.unit} is at its safe limit` : ""),
+             capped ? `Repair stopped: the nearby ${info.unit} is at its safe limit, so ${count(dead, "bot")} stay${dead === 1 ? "s" : ""} unbuilt rather than damage the host.` : null);
+        if (sync) syncMs += round * 520 + REPAIR_HOLD;
+        else if ($("auto").checked) later(REPAIR_HOLD, () => doTree(false), "auto");
+        return;
+      }
+      if (!sync) { later(520, () => doRepair(false, round, total, idle, need), "auto"); return; }
+    }
+  }
+
+  function doTree(sync) {
+    setPhase("tree");
+    tree = S.kruskal(m, alive); hops = S.treeHops(m, tree); maxHop = Math.max(1, ...hops.hops);
+    treeReveal = sync ? -1e9 : clock; treeBuilt = clock; treeStale = false;
+    const cut = alive.filter((a, v) => a && hops.hops[v] < 0).length;
+    tell(`Broadcast tree rebuilt: ${count(tree.length, "link")}`,
+         "Kruskal rebuilds the broadcast tree: cheapest links first (energy ∝ distance²), skipping any that would close a cycle. " +
+         (cut ? `${count(tree.length, "link")}; ${count(cut, "bot")} cut off from the main tree.` : `${count(tree.length, "link")} reach every bot.`));
+    log(`Broadcast tree rebuilt: ${count(tree.length, "link")}`);
+    if (!sync) { later(REVEAL_MS + 200, afterTree, "auto"); return; }
+    const h = hops.hops[site];
+    syncMs += alive[site] && h >= 0 ? (h / (1.1 * maxHop)) * REVEAL_MS : REVEAL_MS + 200;
+    tickHeal(0); afterTree();
+  }
+  function afterTree() {
+    const job = info.job;
+    if (heal.on) { setPhase("heal"); return; }
+    if (!job || heal.done) { settle(); return; }
+    const why = alive[site] ? "cut off from the tree" : "destroyed";
+    tell(`The bot at the ${job.site} is ${why}: ${job.noun} waits`,
+         `${job.label} needs the broadcast tree to reach the bot at the ${job.site}. That bot is ${why}, so the work waits until repair and a new tree reach it.`);
+    settle(true);
+  }
+
+  const revealU = () => clamp((clock - treeReveal) / REVEAL_MS, 0, 1);
+  const reach = () => (revealU() >= 1 ? Infinity : 1.1 * maxHop * revealU());
+
+  // The job at the site advances only while a rebuilt tree reaches the bot there; damage pauses it
+  function tickHeal(dt) {
+    const job = info.job;
+    if (!job || heal.done) return;
+    const h = hops.hops[site], ok = treeBuilt !== null && !treeStale && alive[site] && h >= 0 && h <= reach();
+    if (ok && !heal.on) startHeal();
+    else if (!ok && heal.on) { heal.on = false; heal.show = false; log(`${job.label} paused at ${Math.round(100 * heal.k)}%`); renderSteps(); }
+    if (!heal.on) return;
+    heal.k = Math.min(1, heal.k + dt / HEAL_MS);
+    if (heal.k >= 1) finishHeal();
+  }
+  function startHeal() {
+    const job = info.job, again = heal.k > 0, h = hops.hops[site];
+    heal.on = true; heal.show = true;
+    focusOn(info.sitePt[0], info.sitePt[1]);
+    tell(`Tree reaches the ${job.site}${again ? " again" : ""}: ${job.noun}${again ? " resumes" : ""}`,
+         `The rebuilt broadcast tree reaches the bot at the ${job.site} (${count(h, "hop")} from the gateway), so ${job.detail}. New damage pauses the work until a rebuilt tree reaches the ${job.site} again.`);
+    log(`${job.label} ${again ? "resumed" : "started"}: tree reaches the ${job.site} bot in ${count(h, "hop")}`);
+    renderSteps();
+  }
+  function finishHeal() {
+    heal.on = false; heal.done = true; heal.k = 1;
+    tell(info.job.done, info.job.doneDetail); log(info.job.done);
+    if (phase === "heal") settle(true); else renderSteps();
+  }
+
+  function sendCommand(attempt = 1) {
+    if (!alive[target]) { tell("The target bot is destroyed: no command sent", "The target bot is destroyed. Pick a new target (a click picks the target) or wait for repair."); log("Command not sent: target destroyed"); return; }
+    const all = S.disjointPaths(m, alive, target);
+    lastPaths = all.length; updateStats();
+    if (!all.length) { tell("No route reaches the target: it is cut off", "No path reaches the target: it is cut off from the main brain."); log("Command failed: target cut off"); return; }
+    const use = all.slice(0, 3), n = use.length;
+    cmd = { paths: use, pts: use.map((p) => [OP].concat(p.map((v) => m.pos[v]))), t0: clock, dur: 2600, lostPiece: use.map(() => false), lostAt: [], state: "flying", attempt };
+    if (heal.done) heal.show = false;
+    focusOn(m.pos[target][0], m.pos[target][1]);
+    tell(n > 1 ? `Command split into ${n} pieces on ${n} routes that share no bot` : "Only one route reaches the target: the command travels whole",
+         `Menger: ${count(all.length, "path")} that share${all.length === 1 ? "s" : ""} no bot reach${all.length === 1 ? "es" : ""} the target (= the fewest bots that cut it off). The command travels as ${count(n, "XOR piece")} on ${n} of them; a spy must sit on every one.`);
+    log(`Command sent as ${count(n, "piece")}` + (attempt > 1 ? ` (attempt ${attempt})` : ""));
+  }
+  const pulseAt = (pts, u) => { const seg = u * (pts.length - 1), j = Math.min(pts.length - 2, Math.floor(seg)), w = seg - j; return [lerp(pts[j][0], pts[j + 1][0], w), lerp(pts[j][1], pts[j + 1][1], w), j]; };
+  function tickCommand() {
+    if (!cmd) return;
+    if (cmd.state === "arrived") { if (clock - cmd.tDone > 1800) cmd = null; return; }
+    const u = clamp((clock - cmd.t0) / cmd.dur, 0, 1);
+    cmd.paths.forEach((p, i) => {
+      const at = pulseAt(cmd.pts[i], u);
+      if (!cmd.lostPiece[i] && p.slice(at[2]).some((v) => !alive[v])) { cmd.lostPiece[i] = true; cmd.lostAt[i] = at; }
+    });
+    if (u >= 1) finishCommand();
+  }
+  function finishCommand() {
+    const n = cmd.lostPiece.filter(Boolean).length, sent = cmd.paths.length;
+    if (n) {
+      log(`${count(n, "piece")} lost on the way: re-sending`);
+      tell(`A bot on a route was destroyed: ${count(n, "piece")} lost, re-sending`,
+           "A bot on one of the paths was destroyed, so a piece never arrived. All pieces are needed, so the main brain re-sends on fresh paths.");
+      const attempt = cmd.attempt + 1; cmd = null;
+      if (attempt <= 3) later(900, () => sendCommand(attempt), "cmd"); else log("Command abandoned after 3 attempts");
+      return;
+    }
+    cmd.state = "arrived"; cmd.tDone = clock;
+    addFx({ type: "pop", v: target, dur: 1200, big: true });
+    tell(sent > 1 ? `All ${sent} pieces arrived: command received` : "The command arrived", sent > 1 ? `Command received: all ${sent} pieces arrived and XOR back into the order.` : "Command received over the single path left.");
+    log(`Command received (${sent} of ${count(sent, "piece")})`);
+  }
+
+  // The scripted story; the last step has no clock time: it follows once the swarm is stable again
+  function storySteps() {
+    return [
+      { at: 0, run: () => {} },
+      { at: 2500, run: () => sendCommand() },
+      { at: 8000, run: (s) => powerFailure(s) },
+      { at: 23000, run: (s) => { story.finale = !s; blastAt(info.strike[0], info.strike[1], s); } },
+      { at: null, run: () => sendCommand() },
+    ];
+  }
+  function playStory() {
+    reset(); setPaused(false);
+    storySteps().forEach((st) => { if (st.at !== null) later(st.at, () => st.run(false), "story"); });
+  }
+  // Lands on the state the played story is in right after step k, without the waiting
+  function jumpTo(k) {
+    reset(); syncing = true;
+    let t = 0;
+    storySteps().slice(0, k).forEach((st) => {
+      if (cmd) { log(`Command received (${cmd.paths.length} of ${count(cmd.paths.length, "piece")})`); cmd = null; }
+      if (st.at === null) { if (heal.on) finishHeal(); heal.show = false; }
+      else { stepPower(st.at - t); if (heal.on) { heal.k = Math.min(1, heal.k + Math.max(0, st.at - t - syncMs) / HEAL_MS); if (heal.k >= 1) finishHeal(); } t = st.at; }
+      syncMs = 0; st.run(true);
+    });
+    syncing = false;
+    if (cmd) cmd.t0 = clock - cmd.dur;
+    updateStats(); renderSteps();
+  }
+
+  function stepPower(ms) {
+    const steps = (STEPS_PER_S * ms) / 1000;
+    for (let v = 0; v < m.n; v++) if (alive[v]) energy[v] = clamp(energy[v] + (pw.rate[v] - pw.drain) * steps, 0.05, 1);
+  }
+  function powerSplit() {
+    const sum = {}; pw.sources.forEach((s) => Object.keys(s).forEach((k) => (sum[k] = (sum[k] || 0) + s[k])));
+    const keys = Object.keys(sum), tot = keys.reduce((s, k) => s + sum[k], 0);
+    return keys.length > 1 ? keys.map((k) => `${k} ${Math.round((100 * sum[k]) / tot)}%`).join(" · ") : info.power;
+  }
+  function updateStats() {
+    const n = m.n, a = alive.filter(Boolean).length;
+    $("sBots").textContent = `${a} / ${n}`;
+    $("sKnow").textContent = `${((100 * known.filter(Boolean).length) / n).toFixed(1)}%`;
+    const live = energy.filter((e, i) => alive[i]);
+    $("sPower").textContent = live.length ? `${Math.round((100 * live.reduce((s, e) => s + e, 0)) / live.length)}%` : "–";
+    $("sPaths").textContent = lastPaths ? String(lastPaths) : "–";
+    $("sVerify").textContent = verifyText; $("sVerify").className = verifyText.startsWith("verified") ? "ok" : verifyText === "MISMATCH" ? "bad" : "";
+    const vals = Object.values(taken), tot = vals.reduce((s, v) => s + v, 0), atCap = vals.filter((v) => v >= m.cap).length;
+    $("sTaken").textContent = `${tot} bot${tot === 1 ? "" : "s"}' worth`;
+    $("sLimit").textContent = `${atCap} of ${vals.length}`; $("sLimit").className = atCap ? "warn" : "";
+    let waiting = 0;
+    for (let v = 0; v < n; v++) if (!alive[v] && !salvage.has(v)) { const c = S.sourceCell(m, v); if ((taken[c[0] + "," + c[1]] || 0) >= m.cap) waiting++; }
+    $("sRefused").textContent = String(waiting); $("sRefused").className = waiting ? "warn" : "";
+    if (heal.on) renderSteps();
+  }
+
+  // Aims the close-up camera at a world point, kept inside the scene
+  function focusOn(x, y, z, snap) {
+    cam.tz = z || info.zoom;
+    const hw = (W + 2 * PAD) / (2 * cam.tz), hh = (H + 2 * PAD) / (2 * cam.tz);
+    cam.tx = clamp(x, hw - PAD, W + PAD - hw); cam.ty = clamp(y, hh - PAD, H + PAD - hh);
+    if (snap || calm.matches) { cam.x = cam.tx; cam.y = cam.ty; cam.z = cam.tz; }
+  }
+  function setView(to) {
+    view.to = to;
+    document.body.dataset.view = to ? "graph" : "close";
+    $("zoom").textContent = to ? "Zoom in to the close-up (Z)" : "Zoom out to the graph (Z)";
+    $("tag").textContent = to ? `Graph model · seed ${m.seed} · measured in simulation` : "Illustration of the model · speculative hardware";
+    $("sub").textContent = to ? "The swarm as a graph: bots are vertices, light links are edges. Click the scene to destroy a region; the swarm responds on its own."
+                              : "Close-up of the swarm at work, drawn from the model's state. Click to destroy a region; zoom out (Z or mouse wheel) to see the graph underneath.";
+  }
+  // One camera for both views: the zoom keeps the world point shared by the two framings fixed on screen
+  function setCamera(dt) {
+    const a = calm.matches ? 1 : 1 - Math.exp(-dt / 320), d = dt / (calm.matches ? 150 : ZOOM_MS);
+    cam.x += (cam.tx - cam.x) * a; cam.y += (cam.ty - cam.y) * a; cam.z += (cam.tz - cam.z) * a;
+    view.x = view.x < view.to ? Math.min(view.to, view.x + d) : Math.max(view.to, view.x - d);
+    const e = ease(view.x), sway = calm.matches ? 0 : 1, z0 = cam.z;
+    const c0x = cam.x + sway * 0.006 * Math.sin(clock / 4100), c0y = cam.y + sway * 0.004 * Math.sin(clock / 2900 + 1);
+    const z = Math.exp(Math.log(z0) * (1 - e)), fx_ = (c0x * z0 - W / 2) / (z0 - 1), fy_ = (c0y * z0 - H / 2) / (z0 - 1);
+    T.cx = fx_ - (fx_ - W / 2) / z; T.cy = fy_ - (fy_ - H / 2) / z; T.k = scale * z;
+    if (e !== T.e || !T.shown) { T.shown = true; document.body.style.setProperty("--graph", e.toFixed(3)); document.body.dataset.settled = e === 0 ? "close" : e === 1 ? "graph" : ""; }
+    T.e = e;
+  }
+  const X = (x) => cv.width / 2 + (x - T.cx) * T.k, Y = (y) => cv.height / 2 - (y - T.cy) * T.k;
+  const worldSpace = () => ctx.setTransform(T.k, 0, 0, -T.k, cv.width / 2 - T.cx * T.k, cv.height / 2 + T.cy * T.k);
+  const screenSpace = () => ctx.setTransform(1, 0, 0, 1, 0, 0);
+  function pointer(ev) {
+    const r = cv.getBoundingClientRect(), sx = ((ev.clientX - r.left) * cv.width) / r.width, sy = ((ev.clientY - r.top) * cv.height) / r.height;
+    return { sx, sy, x: T.cx + (sx - cv.width / 2) / T.k, y: T.cy - (sy - cv.height / 2) / T.k };
+  }
+
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(2, Math.round(r.width * dpr)); cv.height = Math.max(2, Math.round(r.height * dpr));
+    scale = Math.min(cv.width / (W + 2 * PAD), cv.height / (H + 2 * PAD));
+    rebuildAt = performance.now() + 150;
+  }
+
+  // Smooth value noise on a seeded 64 x 64 grid, in [0, 1]
+  function noise(seed) {
+    const r = S.rng(seed), g = new Float32Array(4096);
+    for (let i = 0; i < 4096; i++) g[i] = r();
+    return (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y), fx_ = x - xi, fy_ = y - yi, u = fx_ * fx_ * (3 - 2 * fx_), v = fy_ * fy_ * (3 - 2 * fy_);
+      const a = g[(xi & 63) + (yi & 63) * 64], b = g[((xi + 1) & 63) + (yi & 63) * 64], c = g[(xi & 63) + ((yi + 1) & 63) * 64], d = g[((xi + 1) & 63) + ((yi + 1) & 63) * 64];
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    };
+  }
+  const textures = {}, glows = {}, spr = {};
+  // Low-resolution shaded tissue for the vessel: dark lumen, glossy folds beyond the wall; upscaled into the cached backdrop
+  function tissueTexture() {
+    if (textures.medical) return textures.medical;
+    const TW = 800, TH = 450, c = canvas(TW, TH), g = c.getContext("2d"), img = g.createImageData(TW, TH), d = img.data;
+    const n1 = noise(11), n2 = noise(12), n3 = noise(13);
+    for (let j = 0, o = 0; j < TH; j++) for (let i = 0; i < TW; i++, o += 4) {
+      const x = -M + ((i + 0.5) / TW) * (W + 2 * M), y = H + M - ((j + 0.5) / TH) * (H + 2 * M), c0 = mid(x), dd = Math.abs(y - c0), blob = n1(x * 6, y * 6);
+      let R, G, B;
+      if (dd < 0.2) {
+        const q = dd / 0.2, far = clamp((x - 0.95) / 0.75, 0, 1), b = (0.42 + 0.58 * q * q * q) * (1 - 0.45 * far * far) * (0.7 + 0.6 * blob);
+        R = 0.02 + 0.2 * b; G = 0.024 * b; B = 0.048 * b;
+      } else {
+        const t = dd - 0.2, along = x * 2.4 + (y > c0 ? 0 : 7.3);
+        const h0 = 0.65 * n2(along, t * 15) + 0.35 * n3(along * 2.3, t * 34), h1 = 0.65 * n2(along, t * 15 + 0.06) + 0.35 * n3(along * 2.3, t * 34 + 0.136);
+        const slope = (h1 - h0) / 0.06, lit = clamp(0.5 - 0.5 * slope, 0, 1), spec = Math.pow(clamp(-1.1 * slope - 0.35, 0, 1), 2);
+        const fade = Math.exp(-t / 0.3), b = (0.2 + 0.8 * lit) * (0.3 + 0.7 * fade) * (0.8 + 0.4 * blob), rim = Math.exp(-(((t - 0.006) / 0.012) ** 2));
+        R = 0.42 * b + 0.5 * spec * fade + 0.3 * rim; G = 0.05 * b + 0.26 * spec * fade + 0.09 * rim; B = 0.085 * b + 0.28 * spec * fade + 0.12 * rim;
+      }
+      d[o] = 255 * Math.min(1, R); d[o + 1] = 255 * Math.min(1, G); d[o + 2] = 255 * Math.min(1, B); d[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return (textures.medical = c);
+  }
+  function grainTile() {
+    if (textures.grain) return textures.grain;
+    const c = canvas(128, 128), g = c.getContext("2d"), img = g.createImageData(128, 128), r = S.rng(5);
+    for (let o = 0; o < img.data.length; o += 4) { const v = 255 * r(); img.data[o] = img.data[o + 1] = img.data[o + 2] = v; img.data[o + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    return (textures.grain = c);
+  }
+  function glow(c) {
+    const key = c.join();
+    if (glows[key]) return glows[key];
+    const s = canvas(64, 64), g = s.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, rgba(mix(c, WHITE, 0.6), 1)); gr.addColorStop(0.25, rgba(c, 0.55)); gr.addColorStop(1, rgba(c, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return (glows[key] = s);
+  }
+  function makeSprites() {
+    const body = (dead) => {
+      const c = canvas(96, 96), g = c.getContext("2d");
+      g.translate(48, 48);
+      for (let i = 0; i < 3; i++) { g.rotate(TAU / 3); g.fillStyle = dead ? "#2a3136" : "#566772"; g.beginPath(); g.roundRect(-5, -45, 10, 22, 4); g.fill();
+        if (!dead) { g.fillStyle = "#b9cad6"; g.fillRect(-3, -44, 6, 3); } }
+      const shell = g.createRadialGradient(-9, -11, 3, 0, 0, 30);
+      shell.addColorStop(0, dead ? "#4a5359" : "#9fb2bf"); shell.addColorStop(0.45, dead ? "#1d2327" : "#2c3941"); shell.addColorStop(1, "#0b1115");
+      g.fillStyle = shell; g.beginPath(); g.arc(0, 0, 29, 0, TAU); g.fill();
+      g.strokeStyle = dead ? "rgba(120,132,140,.35)" : "rgba(200,222,236,.6)"; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 28, 0, TAU); g.stroke();
+      g.fillStyle = "#04070a"; g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill();
+      if (dead) { g.strokeStyle = "#04070a"; g.lineWidth = 3; g.beginPath(); g.moveTo(-22, -14); g.lineTo(-4, -2); g.lineTo(-9, 9); g.lineTo(12, 24); g.stroke(); }
+      else { g.fillStyle = "rgba(255,255,255,.8)"; g.beginPath(); g.ellipse(-12, -15, 7, 3.5, -0.7, 0, TAU); g.fill(); }
+      return c;
+    };
+    spr.body = body(false); spr.husk = body(true);
+    spr.bank = canvas(96, 96);
+    let g = spr.bank.getContext("2d");
+    g.translate(48, 48); g.rotate(Math.PI / 4);
+    const copper = g.createLinearGradient(-30, 0, 30, 0); copper.addColorStop(0, "#ffb98a"); copper.addColorStop(0.45, "#eb6834"); copper.addColorStop(1, "#6e2609");
+    g.fillStyle = copper; g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 3; g.beginPath(); g.roundRect(-29, -29, 58, 58, 9); g.fill(); g.stroke();
+    g.fillStyle = "#1a0b05"; g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill();
+    spr.rbc = canvas(64, 40);
+    g = spr.rbc.getContext("2d"); g.translate(32, 20); g.scale(1, 0.62);
+    const cell = g.createRadialGradient(0, 0, 2, 0, 0, 30); cell.addColorStop(0, "#d25a68"); cell.addColorStop(0.5, "#a51f33"); cell.addColorStop(1, "#7d1425");
+    g.fillStyle = cell; g.beginPath(); g.arc(0, 0, 30, 0, TAU); g.fill();
+    g.strokeStyle = "rgba(255,190,198,.55)"; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 26.5, 3.5, 5.3); g.stroke();
+  }
+
+  function wallCell(g, x, side, alpha) {
+    const y = mid(x) + side * WALL, a = Math.atan(slopeAt(x));
+    g.fillStyle = `rgba(208,106,120,${0.85 * alpha})`; g.strokeStyle = `rgba(240,160,170,${alpha})`; g.lineWidth = 0.0012;
+    g.beginPath(); g.ellipse(x, y, 0.021, 0.008, a, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = `rgba(106,26,42,${alpha})`; g.beginPath(); g.ellipse(x, y, 0.006, 0.0035, a, 0, TAU); g.fill();
+    g.strokeStyle = `rgba(255,225,230,${0.45 * alpha})`; g.lineWidth = 0.0014; g.beginPath(); g.ellipse(x, y, 0.016, 0.0052, a, 0.5, 2.4); g.stroke();
+  }
+  function paintVessel(g) {
+    const r = S.rng(1);
+    for (let i = 0; i < 90; i++) {
+      const x = -M + r() * (W + 2 * M), y = -M + r() * (H + 2 * M), rad = 0.025 + 0.02 * r(), ang = r() * Math.PI;
+      if (Math.abs(y - mid(x)) < 0.25) continue;
+      g.fillStyle = "rgba(196,106,120,.16)"; g.beginPath(); g.ellipse(x, y, rad * 0.8, rad * 0.5, ang, 0, TAU); g.fill();
+      g.fillStyle = "rgba(90,20,34,.45)"; g.beginPath(); g.arc(x, y, rad * 0.22, 0, TAU); g.fill();
+    }
+    for (const side of [1, -1]) for (let i = -2; i * 0.036 < W + M; i++) if (side < 0 || !inTear(i * 0.036)) wallCell(g, i * 0.036, side, 1);
+  }
+  function paintHousing(g) {
+    const r = S.rng(3), [cx, cy] = GEAR, disc = (x, y, rad, fill, edge) => { g.fillStyle = fill; g.strokeStyle = edge; g.lineWidth = 0.002; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill(); g.stroke(); };
+    const steel = g.createLinearGradient(0, 0, W, H); steel.addColorStop(0, "#5a6067"); steel.addColorStop(1, "#262a2e");
+    g.fillStyle = steel; g.fillRect(-M, -M, W + 2 * M, H + 2 * M);
+    for (let R = 0.44; R < 1.15; ) {
+      const w = 0.0012 + 0.005 * r() * r();
+      g.strokeStyle = r() < 0.5 ? `rgba(255,255,255,${0.02 + 0.07 * r()})` : `rgba(0,0,0,${0.03 + 0.12 * r()})`; g.lineWidth = w;
+      g.beginPath(); g.arc(cx, cy, R + w / 2, 0, TAU); g.stroke(); R += w;
+    }
+    g.save(); g.beginPath(); g.arc(cx, cy, 0.44, 0, TAU); g.clip();
+    g.fillStyle = "#151514"; g.fillRect(cx - 0.45, cy - 0.45, 0.9, 0.9);
+    for (let i = 0; i < 14; i++) {
+      const a = r() * TAU, R = 0.2 + 0.22 * r(), x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), s = 0.08 + 0.1 * r(), oil = g.createRadialGradient(x, y, 0, x, y, s);
+      oil.addColorStop(0, "rgba(74,46,6,.6)"); oil.addColorStop(1, "rgba(74,46,6,0)"); g.fillStyle = oil; g.fillRect(x - s, y - s, 2 * s, 2 * s);
+    }
+    for (let i = 0; i < 10; i++) { const a = r() * TAU; g.strokeStyle = `rgba(255,214,150,${0.03 + 0.05 * r()})`; g.lineWidth = 0.004 + 0.008 * r(); g.beginPath(); g.arc(cx, cy, 0.23 + 0.19 * r(), a, a + 0.5 + r()); g.stroke(); }
+    g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = 0.03; g.beginPath(); g.arc(cx, cy, 0.44, 0, TAU); g.stroke();
+    g.restore();
+    for (let i = 0; i < 90; i++) {
+      const a = (i * TAU) / 90, b = 0.2 + 0.35 * Math.cos(a + TAU / 180 - 2.4);
+      if (b <= 0) continue;
+      g.strokeStyle = `rgba(255,255,255,${0.35 * b})`; g.lineWidth = 0.012; g.beginPath(); g.arc(cx, cy, 0.44, a, a + TAU / 88); g.stroke();
+      g.strokeStyle = `rgba(255,255,255,${b})`; g.lineWidth = 0.004; g.beginPath(); g.arc(cx, cy, 0.44, a, a + TAU / 88); g.stroke();
+    }
+    [0, 0.5, -0.5, Math.PI, Math.PI - 0.5, Math.PI + 0.5].forEach((a) => {
+      const bx = cx + 0.52 * Math.cos(a), by = cy + 0.52 * Math.sin(a);
+      disc(bx, by, 0.026, "#8d969c", "#30363a");
+      g.fillStyle = "#5b6368"; g.beginPath(); for (let k = 0; k < 6; k++) g.lineTo(bx + 0.015 * Math.cos(a + (k * TAU) / 6), by + 0.015 * Math.sin(a + (k * TAU) / 6)); g.closePath(); g.fill(); g.stroke();
+    });
+    const gear = new Path2D();
+    for (let i = 0; i < 720; i++) { const th = (TAU * i) / 720, gr = 0.17 + 0.022 * clamp(2 * Math.sin(12 * th), 0, 1); gear.lineTo(cx + gr * Math.cos(th), cy + gr * Math.sin(th)); }
+    gear.closePath();
+    const face = g.createLinearGradient(cx - 0.17, cy - 0.17, cx + 0.17, cy + 0.17); face.addColorStop(0, "#aab5c0"); face.addColorStop(1, "#565c63");
+    g.fillStyle = face; g.fill(gear);
+    g.save(); g.clip(gear);
+    for (let R = 0.03; R < 0.2; R += 0.004 + 0.006 * r()) { g.strokeStyle = r() < 0.5 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.09)"; g.lineWidth = 0.002; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke(); }
+    g.restore();
+    g.strokeStyle = "#23282b"; g.lineWidth = 0.003; g.stroke(gear);
+    for (let k = 0; k < 5; k++) disc(cx + 0.11 * Math.cos((k * TAU) / 5 + 0.3), cy + 0.11 * Math.sin((k * TAU) / 5 + 0.3), 0.026, "#141513", "#2b3134");
+    disc(cx, cy, 0.055, "#7d868c", "#3a4145"); disc(cx, cy, 0.024, "#0d0e0d", "#0d0e0d");
+    const heat = g.createRadialGradient(0.805, 0, 0, 0.805, 0, 0.3); heat.addColorStop(0, "rgba(240,150,70,.22)"); heat.addColorStop(1, "rgba(240,150,70,0)");
+    g.fillStyle = heat; g.fillRect(0.5, -M, 0.61, 0.3);
+    for (let x = 0.57; x < 1.04; x += 0.017) { g.fillStyle = "#b8692e"; g.strokeStyle = "#f0a565"; g.lineWidth = 0.0012; g.beginPath(); g.ellipse(x, 0, 0.007, 0.017, 0, 0, TAU); g.fill(); g.stroke(); }
+  }
+  function paintSpace(g) {
+    const r = S.rng(7);
+    for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(255,255,255,${0.15 + 0.45 * r()})`; g.beginPath(); g.arc(-M + r() * (W + 2 * M), -M + r() * (H + 2 * M), 0.0006 + 0.0016 * r() * r(), 0, TAU); g.fill(); }
+    const sun = g.createRadialGradient(-0.05, 0.95, 0, -0.05, 0.95, 0.36); sun.addColorStop(0, "rgba(255,210,122,.5)"); sun.addColorStop(0.5, "rgba(255,210,122,.13)"); sun.addColorStop(1, "rgba(255,210,122,0)");
+    g.fillStyle = sun; g.fillRect(-M, 0.5, 0.5, H + M - 0.5);
+    g.fillStyle = "#2f4f8a"; g.fillRect(1.47, 0.48, 0.11, 0.28);
+    g.strokeStyle = "rgba(150,180,235,.35)"; g.lineWidth = 0.0012; g.beginPath();
+    for (let i = 1; i < 4; i++) { g.moveTo(1.47 + 0.0275 * i, 0.48); g.lineTo(1.47 + 0.0275 * i, 0.76); }
+    for (let i = 1; i < 8; i++) { g.moveTo(1.47, 0.48 + 0.035 * i); g.lineTo(1.58, 0.48 + 0.035 * i); }
+    g.stroke(); g.strokeStyle = "rgba(170,195,240,.7)"; g.lineWidth = 0.002; g.strokeRect(1.47, 0.48, 0.11, 0.28);
+    g.strokeStyle = "#e34948"; g.lineWidth = 0.004; g.beginPath(); g.moveTo(1.47, 0.6); g.lineTo(1.58, 0.66); g.stroke();
+  }
+  // Paints the static scene once, at close-up resolution, so each frame only blits it
+  function buildBackdrop() {
+    const cs = Math.min(scale * info.zoom, 4096 / (W + 2 * M)), w = Math.round((W + 2 * M) * cs), h = Math.round((H + 2 * M) * cs);
+    const c = canvas(w, h), g = c.getContext("2d");
+    g.fillStyle = rgba(info.bg); g.fillRect(0, 0, w, h);
+    if (sceneName === "medical") { g.imageSmoothingQuality = "high"; g.drawImage(tissueTexture(), 0, 0, w, h); }
+    g.setTransform(cs, 0, 0, -cs, M * cs, (H + M) * cs);
+    ({ space: paintSpace, medical: paintVessel, tool: paintHousing })[sceneName](g);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.06; g.fillStyle = g.createPattern(grainTile(), "repeat"); g.fillRect(0, 0, w, h);
+    backdrop = c; backdropKey = sceneName + cv.width + "x" + cv.height;
+    vignette = canvas(320, 180);
+    const v = vignette.getContext("2d"), edge = v.createRadialGradient(0, 0, 0.78, 0, 0, 1.45);
+    [[0, 0], [0.3, 0.2], [0.6, 0.55], [1, 0.92]].forEach(([s, a]) => edge.addColorStop(s, rgba(info.bg, a)));
+    v.translate(160, 90); v.scale(163, 94); v.fillStyle = edge; v.fillRect(-2, -2, 4, 4);
+  }
+
+  // Drifting matter that is not part of the model: blood cells, shavings in oil, debris
+  function makeAmbient() {
+    const r = S.rng(7), list = (n, make) => Array.from({ length: n }, make);
+    if (sceneName === "medical") return {
+      rbc: list(34, () => ({ x0: r() * (W + 0.2), off: (r() - 0.5) * 0.32, sz: 0.032 + 0.01 * r(), ph: r() * 6 })),
+      motes: [0, 1, 2].map((b) => list(100, () => ({ x0: r() * (W + 0.2), off: (r() - 0.5) * 0.38, p: 0.8 + 0.6 * b + 0.5 * r() }))),
+      bokeh: list(7, () => ({ x0: r() * (W + 0.2), off: (r() - 0.5) * 0.3, sz: 0.07 + 0.06 * r() })),
+    };
+    if (sceneName === "tool") return {
+      shavings: list(40, () => ({ r: 0.23 + 0.19 * r(), a: r() * TAU, o: r() * Math.PI })),
+      dust: list(150, () => ({ r: 0.215 + 0.215 * r(), a: r() * TAU, p: 0.5 + r() })),
+    };
+    return { debris: list(70, () => ({ x: r() * W, y: r() * H, vx: 0.004 + 0.012 * r(), vy: (r() - 0.5) * 0.006, s: 0.5 + r() })) };
+  }
+  const flow = (off) => 0.012 + 0.105 * Math.max(0, 1 - (off / 0.2) ** 2);
+  const wrap = (x) => (((x % (W + 0.2)) + W + 0.2) % (W + 0.2)) - 0.1;
+  function drawAmbient(t, e) {
+    const k = T.k, cw = cv.width, close = 1 - e;
+    ctx.lineCap = "round";
+    if (sceneName === "medical") {
+      const exposure = 0.015 + 0.075 * close;
+      ctx.globalCompositeOperation = "lighter";
+      amb.motes.forEach((bucket, b) => [1, 0.3].forEach((part) => {
+        ctx.beginPath();
+        for (const p of bucket) {
+          const v = flow(p.off) * p.p, x = wrap(p.x0 + v * t), sx = X(x);
+          if (sx < -40 || sx > cw + 40) continue;
+          const sy = Y(mid(x) + p.off), s = slopeAt(x), n = Math.hypot(1, s), len = Math.max(0.8, v * exposure * k * part);
+          ctx.moveTo(sx, sy); ctx.lineTo(sx - len / n, sy + (len * s) / n);
+        }
+        ctx.strokeStyle = `rgba(255,${165 + 30 * b},${175 + 30 * b},${(part < 1 ? 0.5 + 0.2 * b : 0.14 + 0.08 * b) * lerp(1, 0.35, e)})`;
+        ctx.lineWidth = Math.max(dpr * 0.8, (0.0006 + 0.0004 * b) * k * (part < 1 ? 1.5 : 1)); ctx.stroke();
+      }));
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = lerp(0.92, 0.62, e);
+      for (const c of amb.rbc) {
+        const x = wrap(c.x0 + flow(c.off) * t), sx = X(x), w = c.sz * k;
+        if (sx < -w || sx > cw + w) continue;
+        ctx.translate(sx, Y(mid(x) + c.off)); ctx.rotate(-Math.atan(slopeAt(x)) - 0.21 * Math.sin(c.ph + t * 1.67));
+        ctx.drawImage(spr.rbc, -w / 2, -w * 0.3125, w, w * 0.625); screenSpace();
+      }
+      if (close > 0.02) for (const c of amb.bokeh) {
+        const x = wrap(c.x0 + flow(c.off) * 2.6 * t), w = c.sz * k * 1.3;
+        ctx.globalAlpha = 0.2 * close; ctx.drawImage(glow([150, 20, 38]), X(x) - w, Y(mid(x) + c.off * 1.2) - w, 2 * w, 2 * w);
+      }
+      ctx.globalAlpha = 1;
+    } else if (sceneName === "tool") {
+      const exposure = 0.05 + 0.5 * close;
+      ctx.beginPath();
+      for (const p of amb.dust) {
+        const w = 0.06 * (0.6 + p.p), a = p.a + w * t, x = X(GEAR[0] + p.r * Math.cos(a)), y = Y(GEAR[1] + p.r * Math.sin(a)), len = Math.max(0.8, w * p.r * exposure * k);
+        ctx.moveTo(x, y); ctx.lineTo(x + len * Math.sin(a), y + len * Math.cos(a));
+      }
+      ctx.strokeStyle = `rgba(232,214,180,${lerp(0.4, 0.15, e)})`; ctx.lineWidth = 0.0014 * k; ctx.stroke();
+      for (const pass of [0, 1]) {
+        ctx.beginPath();
+        for (const p of amb.shavings) {
+          const a = p.a + 0.06 * t, x = X(GEAR[0] + p.r * Math.cos(a)), y = Y(GEAR[1] + p.r * Math.sin(a)), dx = 0.009 * k * Math.cos(p.o + a), dy = -0.009 * k * Math.sin(p.o + a);
+          if (pass && Math.pow(Math.max(0, Math.sin(p.o * 3 + t * 1.1)), 10) < 0.3) continue;
+          ctx.moveTo(x - dx, y - dy); ctx.lineTo(x + dx, y + dy);
+        }
+        ctx.strokeStyle = pass ? `rgba(255,255,255,${0.9 * close})` : "rgba(216,221,226,.7)"; ctx.lineWidth = (pass ? 0.0018 : 0.003) * k; ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = `rgba(200,210,235,${lerp(0.5, 0.25, e)})`; ctx.beginPath();
+      for (const p of amb.debris) { const x = X((((p.x + p.vx * t) % W) + W) % W), y = Y((((p.y + p.vy * t) % H) + H) % H), s = 0.0018 * p.s * k; ctx.moveTo(x + s, y); ctx.arc(x, y, s, 0, TAU); }
+      ctx.fill();
+    }
+  }
+
+  function polyline(pts) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
+  // The patch or weld bead growing in from both ends, hot first, then settling to the wall's own colour
+  function drawSeal(path, hot, cool, alphas, g, st) {
+    if (g <= 0) return;
+    const n = Math.max(2, Math.ceil((g * path.length) / 2)), halves = [path.slice(0, n), path.slice(path.length - n)];
+    [0.034, 0.019, 0.0085].forEach((w, i) => { ctx.strokeStyle = rgba(mix(hot[i], cool[i], st), alphas[i]); ctx.lineWidth = w; halves.forEach(polyline); });
+    if (st >= 1) return;
+    const r = S.rng(Math.floor(clock / 90));
+    ctx.fillStyle = rgba(hot[2], 0.9 * (1 - st));
+    [halves[0][n - 1], halves[1][0]].forEach(([x, y]) => { for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(x + (r() - 0.5) * 0.03, y + (r() - 0.5) * 0.03, 0.0022, 0, TAU); ctx.fill(); } });
+  }
+  function drawSite() {
+    if (!info.job) return;
+    const g = Math.min(1, heal.k / 0.7), st = clamp((heal.k - 0.7) / 0.3, 0, 1);
+    worldSpace(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (sceneName === "medical") {
+      const [tx, ty] = info.sitePt;
+      ctx.fillStyle = rgba(GOLD, 0.12 * (1 - g)); ctx.beginPath(); ctx.arc(tx, ty, 0.05, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgba(GOLD, 1 - st); ctx.lineWidth = 0.003;
+      TEAR.forEach((x0, i) => { const y0 = mid(x0) + WALL, s = i ? -1 : 1; polyline([[x0, y0 - 0.012], [x0 + 0.006 * s, y0], [x0 - 0.004 * s, y0 + 0.012]]); });
+      drawSeal(SEAL.medical, [[127, 232, 255], [127, 232, 255], [232, 251, 255]], [[208, 106, 120], [208, 106, 120], [208, 106, 120]], [0.18 * (1 - 0.8 * st), 0.35 * (1 - 0.8 * st), 1], g, st);
+      if (st > 0) GAP.forEach((x) => wallCell(ctx, x, 1, st));
+    } else {
+      ctx.strokeStyle = rgba([255, 138, 61], 0.35 * (1 - g)); ctx.lineWidth = 0.017; polyline(CRACK);
+      ctx.strokeStyle = rgba([11, 11, 11], 1 - st); ctx.lineWidth = 0.0046; polyline(CRACK);
+      drawSeal(SEAL.tool, [[255, 138, 61], [255, 179, 107], [255, 242, 200]], [[58, 64, 68], [127, 136, 142], [180, 188, 193]], [0.3, 0.6, 1], g, st);
+    }
+    screenSpace();
+  }
+
+  function text(str, x, y, o = {}) {
+    const fs = Math.max(11 * dpr, scale / (o.size || 72));
+    ctx.font = `${o.weight || 500} ${fs}px -apple-system, "Segoe UI", Arial, sans-serif`; ctx.textAlign = o.align || "center"; ctx.textBaseline = "middle";
+    if (o.box) {
+      const w = ctx.measureText(str).width + fs;
+      x = clamp(x, o.align === "left" ? fs : w / 2 + 4, cv.width - (o.align === "left" ? w : w / 2) - 4);
+      ctx.fillStyle = "rgba(0,0,0,.62)"; ctx.beginPath(); ctx.roundRect(o.align === "left" ? x - fs / 2 : x - w / 2, y - fs * 0.8, w, fs * 1.6, fs * 0.4); ctx.fill();
+    }
+    ctx.fillStyle = o.color || info.fg; ctx.fillText(str, x, y);
+  }
+  function drawX(x, y, r) { ctx.strokeStyle = rgba(RED); ctx.lineWidth = 2 * dpr * 0.75; ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); }
+
+  // Material taken per host cell against its safe limit
+  function hostMap(e) {
+    const cell = 0.1 * T.k, fs = Math.max(10 * dpr, scale / 90);
+    ctx.font = `600 ${fs}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    Object.keys(taken).forEach((key) => {
+      const [cx, cy] = key.split(",").map(Number), full = taken[key] >= m.cap, x = X(cx * 0.1), y = Y((cy + 1) * 0.1), c = full ? RED : AMBER;
+      ctx.fillStyle = rgba(c, (full ? 0.09 : 0.05) * e); ctx.strokeStyle = rgba(c, (full ? 0.6 : 0.4) * e); ctx.lineWidth = dpr;
+      ctx.beginPath(); ctx.roundRect(x + 2, y + 2, cell - 4, cell - 4, 5 * dpr); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = rgba(full ? [255, 143, 138] : GOLD, e);
+      ctx.fillText(`${taken[key]}/${m.cap}${full ? " limit" : ""}`, x + cell / 2, y + cell - fs * 0.9);
+    });
+  }
+
+  function drawGraph(e) {
+    const lw = Math.max(1, scale / 620), links = $("showLinks").checked, hop = hops.hops, u = revealU(), rc = reach();
+    if (e > 0.02 && $("showHost").checked) hostMap(e);
+    if (e > 0.02) {
+      ctx.setLineDash([4 * dpr, 6 * dpr]); ctx.strokeStyle = rgba(ORANGE, 0.22 * e); ctx.lineWidth = lw; ctx.beginPath();
+      m.banks.forEach((a, i) => m.banks.slice(i + 1).forEach((b) => { if (alive[a] && alive[b]) { ctx.moveTo(px[a], py[a]); ctx.lineTo(px[b], py[b]); } }));
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = rgba(info.link, info.linkA * lerp(0.3, links ? 1 : 0, e)); ctx.lineWidth = 0.8 * lw; ctx.beginPath();
+    for (let a = 0; a < m.n; a++) if (alive[a]) for (const b of m.light[a]) if (b > a && alive[b]) { ctx.moveTo(px[a], py[a]); ctx.lineTo(px[b], py[b]); }
+    ctx.stroke();
+    ctx.strokeStyle = rgba(BLUE, (treeStale ? 0.18 : 0.9) * lerp(0.4, 1, e)); ctx.lineWidth = 2.2 * lw; ctx.lineJoin = "round"; ctx.beginPath();
+    for (const [a, b] of tree) {
+      if (!alive[a] || !alive[b] || (hop[a] < 0 ? u < 1 : Math.max(hop[a], hop[b]) > rc)) continue;
+      ctx.moveTo(px[a], py[a]); ctx.lineTo(px[b], py[b]);
+    }
+    ctx.stroke();
+    if (u < 1) { ctx.strokeStyle = rgba(BLUE, 0.9); ctx.lineWidth = 2 * lw;
+      for (let v = 0; v < m.n; v++) if (alive[v] && hop[v] >= 0 && hop[v] <= rc && hop[v] > rc - 2) { ctx.beginPath(); ctx.arc(px[v], py[v], 0.012 * T.k, 0, TAU); ctx.stroke(); } }
+    fx = fx.filter((f) => clock - f.t < f.dur);
+    fx.forEach((f) => {
+      const q = clamp((clock - f.t) / f.dur, 0, 1);
+      if (f.type === "line") { ctx.strokeStyle = rgba(AMBER, 0.9 * (1 - q) * lerp(0.4, 1, e)); ctx.lineWidth = 1.6 * lw * lerp(0.7, 1, e); ctx.beginPath(); ctx.moveTo(px[f.a], py[f.a]); ctx.lineTo(px[f.b], py[f.b]); ctx.stroke(); }
+      if (f.type === "harvest") { ctx.strokeStyle = rgba(GOLD, 1 - q); ctx.lineWidth = 2 * lw; ctx.setLineDash([3 * dpr, 4 * dpr]); ctx.beginPath();
+        ctx.moveTo(X((f.cell[0] + 0.5) * 0.1), Y((f.cell[1] + 0.5) * 0.1)); ctx.lineTo(px[f.v], py[f.v]); ctx.stroke(); ctx.setLineDash([]); }
+      if (f.type === "pop") { ctx.strokeStyle = rgba(GREEN, 1 - q); ctx.lineWidth = (f.big ? 3 : 2) * lw; ctx.beginPath(); ctx.arc(px[f.v], py[f.v], (f.big ? 0.05 : 0.024) * q * T.k + 3, 0, TAU); ctx.stroke(); }
+      if (f.type === "die" && e < 0.98) { ctx.strokeStyle = rgba(GOLD, (1 - q) * (1 - e)); ctx.lineWidth = 1.5 * lw; ctx.beginPath(); ctx.arc(px[f.v], py[f.v], (0.008 + 0.02 * q) * T.k, 0, TAU); ctx.stroke(); }
+    });
+    if (!cmd) return;
+    const fade = cmd.state === "arrived" ? Math.max(0, 1 - (clock - cmd.tDone) / 1800) : 1, cu = clamp((clock - cmd.t0) / cmd.dur, 0, 1);
+    cmd.pts.forEach((pts, i) => {
+      ctx.globalAlpha = fade * (cmd.lostPiece[i] ? 0.35 : 1) * lerp(0.6, 1, e); ctx.strokeStyle = rgba(PATH_COLS[i]); ctx.lineWidth = 2.6 * lw; ctx.lineJoin = "round";
+      ctx.beginPath(); pts.forEach((q, j) => (j ? ctx.lineTo(X(q[0]), Y(q[1])) : ctx.moveTo(X(q[0]), Y(q[1])))); ctx.stroke();
+      ctx.globalAlpha = fade;
+      if (cmd.lostPiece[i]) drawX(X(cmd.lostAt[i][0]), Y(cmd.lostAt[i][1]), 7 * dpr);
+      else { const at = pulseAt(pts, cu), gs = 0.02 * T.k; ctx.drawImage(glow(PATH_COLS[i]), X(at[0]) - gs, Y(at[1]) - gs, 2 * gs, 2 * gs);
+        ctx.fillStyle = rgba(PATH_COLS[i]); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2 * dpr; ctx.beginPath(); ctx.arc(X(at[0]), Y(at[1]), 4 * lw + 2 * dpr, 0, TAU); ctx.fill(); ctx.stroke(); }
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // Each bot twice over: a small machine in the close-up, a vertex in the graph view, cross-faded by the zoom
+  function drawBots(t, e) {
+    const close = 1 - e, k = T.k, rad = Math.max(2.5, scale / 230), cw = cv.width, ch = cv.height, styled = sceneName !== "space";
+    for (let v = 0; v < m.n; v++) {
+      const x = px[v], y = py[v];
+      if (x < -50 || x > cw + 50 || y < -50 || y > ch + 50) continue;
+      const bank = m.isBank[v], up = alive[v], en = energy[v];
+      if (close > 0.02) {
+        const s = (bank ? 0.02 : 0.0125) * k, core = !up ? (recovered[v] ? AMBER : lost[v] ? RED : null) : bank ? ORANGE : rebuilt[v] ? GREEN : info.bot;
+        ctx.globalAlpha = close * (up ? 1 : 0.75);
+        ctx.translate(x, y); if (!bank || !up) ctx.rotate(spin[v][0] + (up ? t * spin[v][1] : 0));
+        ctx.drawImage(up ? (bank ? spr.bank : spr.body) : spr.husk, -s, -s, 2 * s, 2 * s); screenSpace();
+        if (core) { const gs = s * (up ? 1.25 : 1); ctx.globalAlpha = close * (up ? (bank ? 0.9 : 0.15 + 0.75 * en) : 0.6); ctx.globalCompositeOperation = "lighter";
+          ctx.drawImage(glow(core), x - gs, y - gs, 2 * gs, 2 * gs); ctx.globalCompositeOperation = "source-over"; }
+        const glint = up ? Math.pow(Math.max(0, Math.sin(spin[v][2] + t * 0.9)), 24) : 0;
+        if (glint > 0.05) { ctx.globalAlpha = close * glint; ctx.strokeStyle = "#fff"; ctx.lineWidth = dpr; const gx = x - 0.28 * s, gy = y - 0.33 * s, gl = 0.6 * s;
+          ctx.beginPath(); ctx.moveTo(gx - gl, gy); ctx.lineTo(gx + gl, gy); ctx.moveTo(gx, gy - gl); ctx.lineTo(gx, gy + gl); ctx.stroke(); }
+      }
+      if (e > 0.02) {
+        ctx.globalAlpha = e;
+        if (!up) {
+          if (recovered[v]) { ctx.fillStyle = rgba(AMBER); ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU); ctx.fill(); }
+          else if (lost[v]) drawX(x, y, rad);
+          else { ctx.strokeStyle = info.muted; ctx.lineWidth = dpr; ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU); ctx.stroke(); }
+        } else if (bank) {
+          ctx.fillStyle = rgba(ORANGE); ctx.strokeStyle = "#fff"; ctx.lineWidth = dpr; ctx.beginPath();
+          ctx.moveTo(x, y - 2.2 * rad); ctx.lineTo(x + 2.2 * rad, y); ctx.lineTo(x, y + 2.2 * rad); ctx.lineTo(x - 2.2 * rad, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else {
+          if (styled) { ctx.globalAlpha = e * (0.15 + 0.3 * en); ctx.drawImage(glow(rebuilt[v] ? GREEN : info.bot), x - 3 * rad, y - 3 * rad, 6 * rad, 6 * rad); ctx.globalAlpha = e; }
+          ctx.fillStyle = rebuilt[v] ? rgba(GREEN) : styled ? `rgb(${Math.round(255 * (0.42 * en + 0.15))},${Math.round(255 * (0.88 * en + 0.12))},${Math.round(255 * (0.8 * en + 0.2))})`
+                                                           : `rgb(${Math.round(40 + 39 * en)},${Math.round(40 + 123 * en)},${Math.round(70 + 185 * en)})`;
+          ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU); ctx.fill();
+          if (rebuilt[v] && lost[v]) drawX(x, y, rad * 0.9);
+        }
+      }
+      if (v === target && up) { ctx.globalAlpha = 1; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); ctx.arc(x, y, lerp(0.017 * k, rad + 4 * dpr, e), 0, TAU); ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // What the damage looks like: white cells closing in, hot sparks flying out, or an impact flash
+  function drawBlasts(e) {
+    blasts = blasts.filter((b) => clock - b.t < 2400);
+    blasts.forEach((b) => {
+      const age = clock - b.t, q = age / 900, close = 1 - e, x = X(b.x), y = Y(b.y), R = b.R * T.k;
+      if (q < 1) { ctx.fillStyle = rgba(GOLD, 0.45 * (1 - q)); ctx.beginPath(); ctx.arc(x, y, R * Math.min(1, 2 * q), 0, TAU); ctx.fill(); }
+      if (close < 0.02) return;
+      const r = S.rng(Math.round(b.t) + 1), s = age / 2400;
+      for (let i = 0; i < 14; i++) {
+        const a = r() * TAU, d = r(), size = r();
+        if (sceneName === "medical") {
+          const rr = R * lerp(1.15, 0.25 + 0.5 * d, ease(Math.min(1, s * 1.6))), gs = (0.03 + 0.03 * size) * T.k;
+          ctx.globalAlpha = close * 0.75 * Math.sin(Math.PI * Math.min(1, s)); ctx.drawImage(glow([255, 236, 214]), x + rr * Math.cos(a) - gs, y + rr * Math.sin(a) - gs, 2 * gs, 2 * gs);
+        } else if (s < 0.6) {
+          const out = 1 - Math.pow(1 - s / 0.6, 2), r0 = R * (0.2 + 1.3 * d) * out, r1 = r0 + R * 0.12 * (1 - out);
+          ctx.globalAlpha = close * (1 - s / 0.6); ctx.strokeStyle = sceneName === "tool" ? "rgb(255,170,90)" : "rgb(210,225,255)"; ctx.lineWidth = (1 + size) * dpr;
+          ctx.beginPath(); ctx.moveTo(x + r0 * Math.cos(a), y + r0 * Math.sin(a)); ctx.lineTo(x + r1 * Math.cos(a), y + r1 * Math.sin(a)); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  function loupeBots(r, k, n, from, to, fade) {
+    const mv = Math.pow(clamp(k, 0, 1), 0.7);
+    for (let i = 0; i < n; i++) {
+      const a = from(r), b = to(r), x = lerp(a[0], b[0], mv), y = lerp(a[1], b[1], mv);
+      ctx.globalAlpha = fade * 0.7; ctx.drawImage(glow(info.bot), x - 0.045, y - 0.045, 0.09, 0.09);
+      ctx.globalAlpha = fade; ctx.fillStyle = "#e8fbff"; ctx.beginPath(); ctx.arc(x, y, 0.011, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function loupeTear(k) {
+    const g = Math.min(1, k / 0.65), st = clamp((k - 0.65) / 0.3, 0, 1), r = S.rng(7);
+    const cell = (x, w, a) => { ctx.fillStyle = `rgba(208,106,120,${a})`; ctx.strokeStyle = `rgba(240,160,170,${a})`; ctx.lineWidth = 0.006; ctx.beginPath(); ctx.ellipse(x, 0.56, w, 0.055, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = `rgba(106,26,42,${a})`; ctx.beginPath(); ctx.ellipse(x, 0.56, 0.0225, 0.015, 0, 0, TAU); ctx.fill(); };
+    ctx.fillStyle = "#220a0e"; ctx.fillRect(0, 0, 1, 0.58); ctx.fillStyle = "#4a141c"; ctx.fillRect(0, 0.58, 1, 0.42);
+    [-0.02, 0.11, 0.24, 0.76, 0.89, 1.02].forEach((x) => cell(x, 0.075, 1));
+    ctx.fillStyle = rgba(mix([127, 232, 255], [208, 106, 120], st), 0.85 * (1 - 0.6 * st));
+    ctx.fillRect(0.31, 0.505, 0.19 * g, 0.11); ctx.fillRect(0.69 - 0.19 * g, 0.505, 0.19 * g, 0.11);
+    ctx.strokeStyle = rgba([191, 244, 255], 0.8 * (1 - st)); ctx.lineWidth = 0.004; ctx.beginPath();
+    for (let i = 0; i < 18; i++) { const a = 0.51 + 0.1 * r(), b = 0.51 + 0.1 * r(); if (i < 18 * Math.min(1, g * 1.3)) { ctx.moveTo(0.31, a); ctx.lineTo(0.31 + 0.38 * Math.min(1, g * 1.2), b); } }
+    ctx.stroke();
+    [0.37, 0.5, 0.63].forEach((x) => cell(x, 0.07, st));
+    loupeBots(r, k / 0.55, 26, (q) => [0.15 + 0.7 * q(), 0.08 + 0.27 * q()], (q) => [0.33 + 0.34 * q(), 0.52 + 0.08 * q()], 1 - 0.85 * st);
+  }
+  function loupeCrack(k) {
+    const g = Math.min(1, k / 0.6), st = clamp((k - 0.6) / 0.35, 0, 1), r = S.rng(7);
+    const pts = [0, 0.03, -0.02, 0.035, -0.015, 0.025, -0.03, 0.02, -0.01, 0.03, -0.025, 0.015, -0.02, 0.01, 0].map((dy, i) => [0.08 + 0.06 * i, 0.5 + dy]);
+    const steel = ctx.createLinearGradient(0, 0, 1, 1); steel.addColorStop(0, "#a3aeb9"); steel.addColorStop(1, "#5b6269");
+    ctx.fillStyle = steel; ctx.fillRect(0, 0, 1, 1);
+    for (let i = 0; i < 70; i++) { ctx.strokeStyle = r() < 0.5 ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.08)"; ctx.lineWidth = 0.003 + 0.006 * r(); const y = r(); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1, y); ctx.stroke(); }
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = rgba([255, 138, 61], 0.35 * (1 - g)); ctx.lineWidth = 0.07; polyline(pts);
+    ctx.strokeStyle = "#0a0a0a"; ctx.lineWidth = 0.025; polyline(pts);
+    const n = Math.max(2, Math.ceil((g * 15) / 2)), halves = [pts.slice(0, n), pts.slice(15 - n)];
+    if (g > 0) {
+      const hot = [[255, 138, 61], [255, 179, 107], [255, 242, 200]], cool = [[58, 64, 68], [127, 136, 142], [180, 188, 193]];
+      [0.09, 0.05, 0.02].forEach((w, i) => { ctx.strokeStyle = rgba(mix(hot[i], cool[i], st), [0.45 * (1 - st) + 0.9 * st, 0.95, 1][i]); ctx.lineWidth = w; halves.forEach(polyline); });
+      if (st < 1) { const q = S.rng(Math.floor(clock / 90)); ctx.fillStyle = rgba([255, 242, 200], 1 - st);
+        for (let i = 0; i < 14; i++) { const f = i % 2 ? halves[0][n - 1] : halves[1][0]; ctx.beginPath(); ctx.arc(f[0] + (q() - 0.5) * 0.1, 0.54 + (q() - 0.5) * 0.16, 0.007, 0, TAU); ctx.fill(); } }
+    }
+    loupeBots(r, k / 0.5, 24, (q) => [0.1 + 0.8 * q(), 0.05 + 0.25 * q()], (q) => { const p = pts[Math.floor(q() * 15)]; return [p[0], p[1] - 0.07]; }, 1 - st);
+  }
+  // The magnified inset of the tear or crack while the job is running
+  function drawLoupe(dt) {
+    loupeA = clamp(loupeA + (heal.show ? dt : -dt) / 400, 0, 1);
+    if (loupeA < 0.01) return null;
+    const med = sceneName === "medical", cw = cv.width, ch = cv.height, r = (med ? 0.25 : 0.215) * ch, cx = (med ? 0.82 : 0.86) * cw, cy = 0.655 * ch, u = r / 0.48;
+    ctx.save(); ctx.globalAlpha = loupeA;
+    ctx.strokeStyle = "rgba(127,232,255,.85)"; ctx.lineWidth = 1.2 * dpr; ctx.setLineDash([6 * dpr, 5 * dpr]);
+    ctx.beginPath(); ctx.moveTo(X(info.sitePt[0]), Y(info.sitePt[1])); ctx.lineTo(cx, cy - r); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.clip();
+    ctx.translate(cx - 0.5 * u, cy + 0.5 * u); ctx.scale(u, -u);
+    (med ? loupeTear : loupeCrack)(heal.k);
+    ctx.restore(); ctx.save(); ctx.globalAlpha = loupeA;
+    ctx.strokeStyle = "#7fe8ff"; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+    text(`close-up: the ${info.job.site}` + (heal.done ? `, ${info.job.closed}` : ""), cx, cy - 0.62 * r, { box: true, size: 80 });
+    ctx.restore();
+    return { cx, cy, r };
+  }
+
+  function drawLabels(e) {
+    const job = info.job, pillText = { detect: "Loss detected…", peel: "Recovering data…", repair: "Self-repairing…", tree: "Rebuilding broadcast tree…", stable: "Stable",
+                                       heal: job ? `${job.label}… ${Math.round(100 * heal.k)}%` : "" }[phase];
+    ctx.globalAlpha = lerp(0.35, 1, e); ctx.drawImage(glow(BLUE), X(OP[0]) - 0.05 * T.k, Y(OP[1]) - 0.05 * T.k, 0.1 * T.k, 0.1 * T.k);
+    ctx.globalAlpha = e;
+    if (e > 0.02) {
+      const fs = Math.max(11 * dpr, scale / 80), bw = 7.6 * fs, bh = 2.4 * fs;
+      ctx.fillStyle = "#2a3550"; ctx.strokeStyle = rgba(BLUE); ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); ctx.roundRect(X(OP[0]) - bw / 2, Y(OP[1]) - bh / 2, bw, bh, 6 * dpr); ctx.fill(); ctx.stroke();
+      text("MAIN BRAIN", X(OP[0]), Y(OP[1]), { weight: 700, size: 80, color: "#e8ecf5" });
+      if (sceneName === "medical") { text(heal.done ? job.closed : job.site, X(1.3), Y(info.sitePt[1] + 0.045)); text("blood flow  →", X(0.1), Y(mid(0.1) - 0.01), { align: "left", color: info.muted }); }
+      if (sceneName === "tool") { text(heal.done ? job.closed : job.site, X(GEAR[0] + 0.26 * Math.cos(CRACK_ANG + 0.25)), Y(GEAR[1] + 0.26 * Math.sin(CRACK_ANG + 0.25))); text("induction coil", X(0.805), Y(0.045), { color: info.muted, size: 82 }); }
+      if (sceneName === "space") text("damaged panel", X(1.525), Y(0.455), { color: info.muted, size: 82 });
+      if (cmd) text(`Menger: ${count(cmd.paths.length, "piece")} on paths that share no bot`, X(OP[0]) + bw / 2 + fs, Y(OP[1]), { align: "left", box: true });
+      if (treeBuilt !== null && !treeStale && hops.gateway >= 0 && clock - treeBuilt < 7000) text(`Kruskal tree: ${count(tree.length, "link")}, cheapest first`, px[hops.gateway], py[hops.gateway] + 0.035 * T.k, { box: true, color: "#9fcbff" });
+      const line = phase === "peel" && fx.find((f) => f.type === "line");
+      if (line) text("peeling: this check rebuilds its one missing bit", (px[line.a] + px[line.b]) / 2, (py[line.a] + py[line.b]) / 2 - 0.03 * T.k, { box: true, color: "#ffd27a" });
+      if (pillText) {
+        const fs = Math.max(13 * dpr, scale / 55), stable = phase === "stable";
+        ctx.font = `600 ${fs}px -apple-system, "Segoe UI", Arial, sans-serif`; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        const tw = ctx.measureText(pillText).width, x = cv.width - 14 * dpr, y = fs * 1.5;
+        ctx.fillStyle = "rgba(10,14,24,.88)"; ctx.strokeStyle = rgba(stable ? GREEN : AMBER); ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath(); ctx.roundRect(x - tw - fs * 1.6, y - fs, tw + fs * 1.6, fs * 2, fs); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = stable ? rgba(GREEN) : "#ffd27a"; ctx.fillText(pillText, x - fs * 0.8, y);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render(dt) {
+    const cw = cv.width, ch = cv.height, t = calm.matches ? 0 : clock / 1000;
+    setCamera(dt);
+    const e = T.e;
+    for (let v = 0; v < m.n; v++) { px[v] = X(m.pos[v][0]); py[v] = Y(m.pos[v][1]); }
+    screenSpace(); ctx.globalAlpha = 1;
+    ctx.fillStyle = rgba(info.bg); ctx.fillRect(0, 0, cw, ch);
+    if (backdrop) ctx.drawImage(backdrop, X(-M), Y(H + M), (W + 2 * M) * T.k, (H + 2 * M) * T.k);
+    if (info.dim * e > 0.01) { ctx.fillStyle = `rgba(0,0,0,${info.dim * e})`; ctx.fillRect(0, 0, cw, ch); }
+    drawAmbient(t, e); drawSite(); drawGraph(e); drawBots(t, e); drawBlasts(e);
+    if (vignette) { ctx.globalAlpha = info.vignette * lerp(1, 0.75, e); ctx.drawImage(vignette, 0, 0, cw, ch); ctx.globalAlpha = 1; }
+    drawLabels(e);
+    render.loupe = info.job ? drawLoupe(dt) : null;
+    const shown = (clamp((clock - narrationAt) / 450, 0, 1) * clamp(1 - (clock - narrationEnd) / 700, 0, 1)).toFixed(2);
+    if (shown !== render.narration) $("narration").style.opacity = render.narration = shown;
+    if (hover) {
+      ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = dpr; ctx.setLineDash([5 * dpr, 5 * dpr]); ctx.beginPath();
+      if (mode === "blast") ctx.arc(hover.sx, hover.sy, parseFloat($("radius").value) * T.k, 0, TAU);
+      else { const v = nearestBot([T.cx + (hover.sx - cw / 2) / T.k, T.cy - (hover.sy - ch / 2) / T.k], true); if (v >= 0) ctx.arc(px[v], py[v], 0.02 * T.k, 0, TAU); }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  function step(dt) {
+    clock += dt;
+    runDue(); stepPower(dt); tickCommand(); tickHeal(dt);
+    if (clock - lastStat > 500) { lastStat = clock; updateStats(); }
+  }
+  function frame() {
+    const ts = performance.now(), dt = Math.min(60000, lastTs ? ts - lastTs : 16); lastTs = ts;
+    if (!paused) for (let left = dt; left > 0; left -= 50) step(Math.min(50, left));
+    const key = sceneName + cv.width + "x" + cv.height;
+    if (key !== backdropKey && (!backdrop || performance.now() > rebuildAt)) buildBackdrop();
+    render(dt);
+    requestAnimationFrame(frame);
+  }
+
+  function setPaused(p) { paused = p; $("pause").textContent = p ? "Resume" : "Pause"; }
+  function toggleView() { setView(view.to ? 0 : 1); }
+  function setMode(next) { mode = next; $("modeBlast").setAttribute("aria-pressed", next === "blast"); $("modeTarget").setAttribute("aria-pressed", next === "target"); }
+  function route() {
+    const h = location.hash, jump = h.match(/jump=(\d+)/);
+    sceneName = (h.match(/space|medical|tool/) || [sceneName])[0];
+    view.to = /view=graph/.test(h) ? 1 : 0; view.x = view.to;
+    if (jump) jumpTo(parseInt(jump[1], 10)); else if (/play/.test(h)) playStory(); else reset();
+  }
+
+  cv.addEventListener("click", (ev) => {
+    const p = pointer(ev), lp = render.loupe;
+    if (lp && heal.done && Math.hypot(p.sx - lp.cx, p.sy - lp.cy) < lp.r) { heal.show = false; return; }
+    if (mode === "blast") { blastAt(p.x, p.y, false); return; }
+    const v = nearestBot([p.x, p.y], true);
+    if (v >= 0) { target = v; lastPaths = 0; tell("Target picked", "Target picked. Press Send command to route to it over disjoint paths."); updateStats(); }
+  });
+  cv.addEventListener("mousemove", (ev) => { hover = pointer(ev); });
+  cv.addEventListener("mouseleave", () => { hover = null; });
+  cv.addEventListener("wheel", (ev) => {
+    const out = ev.deltaY > 0, moving = view.x !== view.to;
+    if (!moving && out === (view.to === 1)) return;
+    ev.preventDefault();
+    wheelAcc += ev.deltaY;
+    if (moving || Math.abs(wheelAcc) < 30) return;
+    wheelAcc = 0;
+    if (!out) { const p = pointer(ev); focusOn(p.x, p.y, info.zoom, true); }
+    setView(out ? 1 : 0);
+  }, { passive: false });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key.toLowerCase() !== "z" || ev.metaKey || ev.ctrlKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) && ev.target.type !== "checkbox" && ev.target.type !== "range") return;
+    toggleView();
+  });
+  document.querySelectorAll("#scenes button").forEach((b) => b.addEventListener("click", () => reset(b.dataset.scene)));
+  $("zoom").addEventListener("click", toggleView);
+  $("play").addEventListener("click", playStory);
+  $("pause").addEventListener("click", () => setPaused(!paused));
+  $("reset").addEventListener("click", () => reset());
+  $("cmd").addEventListener("click", () => { if (!cmd || cmd.state !== "flying") sendCommand(); });
+  $("power").addEventListener("click", () => powerFailure(false));
+  $("strike").addEventListener("click", () => { const up = [...Array(m.n).keys()].filter((v) => alive[v]); if (up.length) { const p = m.pos[up[Math.floor(uiRand() * up.length)]]; blastAt(p[0], p[1], false); } });
+  $("peel").addEventListener("click", () => doPeel(false));
+  $("repair").addEventListener("click", () => doRepair(false));
+  $("tree").addEventListener("click", () => doTree(false));
+  $("auto").addEventListener("change", () => { $("manualRow").hidden = $("auto").checked; });
+  $("captions").addEventListener("change", () => document.body.classList.toggle("nocaptions", !$("captions").checked));
+  $("radius").addEventListener("input", () => { $("radiusOut").textContent = parseFloat($("radius").value).toFixed(2); });
+  $("modeBlast").addEventListener("click", () => setMode("blast"));
+  $("modeTarget").addEventListener("click", () => setMode("target"));
+  new ResizeObserver(resize).observe(cv);
+  window.addEventListener("hashchange", route);
+  document.addEventListener("visibilitychange", () => { lastTs = 0; });
+  $("radiusOut").textContent = parseFloat($("radius").value).toFixed(2);
+  makeSprites(); resize(); route(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
